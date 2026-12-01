@@ -79,7 +79,9 @@ export function TranscriptViewer({ text, videoUrl, inline = false, onStop }: Tra
   const [query, setQuery] = useState("");
   const [matchesOnly, setMatchesOnly] = useState(false);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+  const [pendingChapterId, setPendingChapterId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const skipActiveScrollRef = useRef(false);
 
   const parsed = useMemo(() => parseTranscriptLines(text), [text]);
   const lineIndexById = useMemo(() => new Map(parsed.lines.map((l, i) => [l.id, i])), [parsed.lines]);
@@ -95,10 +97,19 @@ export function TranscriptViewer({ text, videoUrl, inline = false, onStop }: Tra
   );
 
   useEffect(() => {
+    if (skipActiveScrollRef.current) { skipActiveScrollRef.current = false; return; }
     if (!hasQuery || search.totalMatches === 0) return;
     const activeEl = scrollRef.current?.querySelector<HTMLElement>('[data-active-match="true"]');
     activeEl?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-  }, [safeActiveMatch, hasQuery, search.totalMatches, matchesOnly]);
+  }, [safeActiveMatch, query, hasQuery, search.totalMatches, matchesOnly]);
+
+  useEffect(() => {
+    if (!pendingChapterId) return;
+    scrollRef.current?.querySelector<HTMLElement>(`[data-chapter-id="${pendingChapterId}"]`)
+      ?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    const timer = setTimeout(() => setPendingChapterId(null), 0);
+    return () => clearTimeout(timer);
+  }, [pendingChapterId, visibleLines]);
 
   const jumpMatch = (delta: number) => {
     if (search.totalMatches === 0) return;
@@ -108,12 +119,14 @@ export function TranscriptViewer({ text, videoUrl, inline = false, onStop }: Tra
   const clearSearch = () => { setQuery(""); setActiveMatchIndex(0); setMatchesOnly(false); };
 
   const jumpToChapter = (chapterId: string) => {
-    const scrollEl = () => {
-      scrollRef.current?.querySelector<HTMLElement>(`[data-chapter-id="${chapterId}"]`)
-        ?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-    };
-    if (matchesOnly) { setMatchesOnly(false); requestAnimationFrame(scrollEl); return; }
-    scrollEl();
+    if (matchesOnly) {
+      skipActiveScrollRef.current = true;
+      setMatchesOnly(false);
+      setPendingChapterId(chapterId);
+      return;
+    }
+    scrollRef.current?.querySelector<HTMLElement>(`[data-chapter-id="${chapterId}"]`)
+      ?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   };
 
   const renderLine = (line: TranscriptLine) => {
@@ -162,7 +175,11 @@ export function TranscriptViewer({ text, videoUrl, inline = false, onStop }: Tra
   };
 
   return (
-    <div onClick={onStop} className={inline ? "mt-1.5 space-y-2" : "space-y-2 px-3 py-2"}>
+    <div
+      onClick={onStop}
+      onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }}
+      className={inline ? "mt-1.5 space-y-2" : "space-y-2 px-3 py-2"}
+    >
       <div className="flex flex-wrap items-center gap-1.5">
         <input
           type="search"

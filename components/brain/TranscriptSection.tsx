@@ -207,7 +207,12 @@ export function TranscriptSection({ itemId, videoUrl, variant = "panel" }: Trans
 
       {transcript && open && (
         <>
-          <div role="region" aria-label="Video transcript" onClick={stop}>
+          <div
+            role="region"
+            aria-label="Video transcript"
+            onClick={stop}
+            onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }}
+          >
             <TranscriptViewer
               text={transcript.text}
               videoUrl={videoUrl}

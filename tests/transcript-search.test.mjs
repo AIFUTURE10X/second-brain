@@ -67,18 +67,36 @@ test("parseTranscriptLines parses chapters, timed lines, untimed Timelines:, and
   assert.equal(parsedTimed.lines[1].chapterIndex, 0);
   assert.equal(parsedTimed.lines[3].chapterIndex, 1);
 
+  const untimedLongBody = [
+    "First untimed sentence introduces the setup after the Timelines chapter header block with enough characters.",
+    "Second untimed sentence explains why multi-line Timelines transcripts must still split long body paragraphs cleanly.",
+    "Third untimed sentence verifies that body lines reset chapter context after the blank line!",
+    "Fourth untimed sentence pushes well past three hundred twenty characters for reliable splitting.",
+  ].join(" ");
+  assert.ok(untimedLongBody.length > 320);
+
   const untimedWithChapters = [
     "Timelines:",
     "## [00:00] Intro",
     "## [02:15] Setup",
     "",
-    "This is the untimed body text.",
+    untimedLongBody,
   ].join("\n");
   const parsedUntimedChapters = tsSearch.parseTranscriptLines(untimedWithChapters);
   assert.equal(parsedUntimedChapters.hasTimelines, true);
   assert.equal(parsedUntimedChapters.lines[0].kind, "heading");
   assert.equal(parsedUntimedChapters.chapters.length, 2);
-  assert.equal(parsedUntimedChapters.lines[3].kind, "plain");
+  assert.ok(parsedUntimedChapters.lines.slice(3).length >= 4);
+  assert.ok(parsedUntimedChapters.lines.slice(3).every((line) => line.kind === "plain" && line.chapterIndex === undefined));
+
+  const untimedSearch = tsSearch.searchTranscriptLines(parsedUntimedChapters.lines, "reliable splitting");
+  const untimedFiltered = tsSearch.filterTranscriptLines(
+    parsedUntimedChapters.lines,
+    new Set(untimedSearch.matchingLineIndices),
+    true,
+  );
+  assert.equal(untimedFiltered.length, 1);
+  assert.equal(untimedFiltered[0].kind, "plain");
 
   const longParagraph = [
     "First sentence introduces the topic with plenty of context to exceed the threshold easily.",
@@ -163,12 +181,18 @@ test("filterTranscriptLines preserves immediately preceding chapter headers when
 });
 
 const viewerSource = await readFile(new URL("../components/brain/TranscriptViewer.tsx", import.meta.url), "utf8");
+const sectionSource = await readFile(new URL("../components/brain/TranscriptSection.tsx", import.meta.url), "utf8");
 
-test("TranscriptViewer enforces XSS safety, ReDoS safety, and modal Enter/Escape contracts", () => {
+test("TranscriptViewer enforces XSS safety, ReDoS safety, Safari regex compatibility, and modal/card keyboard safety", () => {
   assert.doesNotMatch(viewerSource, /dangerouslySetInnerHTML/);
   assert.doesNotMatch(searchModuleSource, /new RegExp/);
+  assert.doesNotMatch(searchModuleSource, /\(\?<[=!]/);
   assert.match(viewerSource, /aria-label="Search transcript"/);
   assert.match(viewerSource, /e\.key === "Enter"[\s\S]{0,120}e\.preventDefault\(\)/);
   assert.match(viewerSource, /e\.key === "Escape"[\s\S]{0,140}e\.preventDefault\(\)/);
   assert.match(viewerSource, /e\.key === "Escape"[\s\S]{0,160}clearSearch\(\)/);
+  assert.match(viewerSource, /onKeyDown=\{\(e\) => \{ if \(e\.key !== "Escape"\) e\.stopPropagation\(\); \}\}/);
+  assert.match(sectionSource, /onKeyDown=\{\(e\) => \{ if \(e\.key !== "Escape"\) e\.stopPropagation\(\); \}\}/);
+  assert.match(viewerSource, /\[safeActiveMatch,\s*query,/);
+  assert.match(viewerSource, /pendingChapterId/);
 });

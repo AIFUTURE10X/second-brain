@@ -87,7 +87,8 @@ export function parseTranscriptTimestamp(stamp: string): number | null {
 }
 
 function splitLongUntimedParagraph(text: string): string[] {
-  return text.split(/(?<=[.!?]["')\]]*)\s+/).map((p) => p.trim()).filter(Boolean);
+  const parts = text.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g);
+  return (parts ?? [text]).map((p) => p.trim()).filter(Boolean);
 }
 
 export function parseTranscriptLines(text: string): ParsedTranscript {
@@ -97,16 +98,15 @@ export function parseTranscriptLines(text: string): ParsedTranscript {
   const lines: TranscriptLine[] = [];
   const chapters: TranscriptChapter[] = [];
   let hasTimelines = false;
+  let inTimelinesPreface = false;
   let currentChapterIndex: number | undefined;
 
-  const isSingleLongParagraph =
-    !normalized.includes("\n") && normalized.length > 320 &&
-    !CHAPTER_LINE_RE.test(normalized) && !TIMED_LINE_RE.test(normalized) && normalized !== "Timelines:";
-  const rawLines = isSingleLongParagraph ? splitLongUntimedParagraph(normalized) : normalized.split("\n");
-
-  for (const raw of rawLines) {
+  for (const raw of normalized.split("\n")) {
     const trimmed = raw.trim();
-    if (!trimmed) continue;
+    if (!trimmed) {
+      if (inTimelinesPreface && chapters.length > 0) { inTimelinesPreface = false; currentChapterIndex = undefined; }
+      continue;
+    }
 
     const chapterMatch = trimmed.match(CHAPTER_LINE_RE);
     const chapterSec = chapterMatch ? parseTranscriptTimestamp(chapterMatch[1]) : null;
@@ -123,6 +123,7 @@ export function parseTranscriptLines(text: string): ParsedTranscript {
     const timedMatch = trimmed.match(TIMED_LINE_RE);
     const timedSec = timedMatch ? parseTranscriptTimestamp(timedMatch[1]) : null;
     if (timedMatch && timedSec !== null) {
+      inTimelinesPreface = false;
       lines.push({
         id: `line-${lines.length}`, kind: "line", text: timedMatch[2].trim(), timestamp: timedMatch[1], seconds: timedSec,
         ...(currentChapterIndex !== undefined ? { chapterIndex: currentChapterIndex } : {}),
@@ -133,14 +134,18 @@ export function parseTranscriptLines(text: string): ParsedTranscript {
 
     if (trimmed === "Timelines:") {
       lines.push({ id: `line-${lines.length}`, kind: "heading", text: "Timelines:" });
+      inTimelinesPreface = true;
       hasTimelines = true;
       continue;
     }
 
-    lines.push({
-      id: `line-${lines.length}`, kind: "plain", text: trimmed,
-      ...(currentChapterIndex !== undefined ? { chapterIndex: currentChapterIndex } : {}),
-    });
+    if (inTimelinesPreface) { inTimelinesPreface = false; currentChapterIndex = undefined; }
+    for (const chunk of trimmed.length > 320 ? splitLongUntimedParagraph(trimmed) : [trimmed]) {
+      lines.push({
+        id: `line-${lines.length}`, kind: "plain", text: chunk,
+        ...(currentChapterIndex !== undefined ? { chapterIndex: currentChapterIndex } : {}),
+      });
+    }
   }
 
   return { lines, chapters, hasTimelines };
@@ -207,7 +212,7 @@ export function filterTranscriptLines(
   for (let i = 0; i < lines.length; i += 1) {
     if (lines[i].kind === "chapter") lastChapterLineIndex = i;
     if (matchingLineIndices.has(i)) {
-      if (lines[i].kind !== "chapter" && lastChapterLineIndex !== null) kept.add(lastChapterLineIndex);
+      if (lines[i].kind !== "chapter" && lines[i].chapterIndex !== undefined && lastChapterLineIndex !== null) kept.add(lastChapterLineIndex);
       kept.add(i);
     }
   }

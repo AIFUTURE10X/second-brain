@@ -19,8 +19,7 @@ before(async () => {
   process.env.API_SECRET = 'test-secret';
   f = await createWorkspaceFixture();
   const aliases = { ...f.aliases };
-  aliases['./youtube-transcript-provider'] = aliases['@/lib/youtube-transcript-provider'] = await f.compile('lib/youtube-transcript-provider.ts', 'youtube-transcript-provider');
-  for (const name of ['youtube', 'youtube-owner', 'html-text', 'item-summary', 'summary-provider']) {
+  for (const name of ['youtube-timelines', 'youtube-transcript-provider', 'youtube', 'youtube-owner', 'html-text', 'item-summary', 'summary-provider']) {
     aliases[`./${name}`] = aliases[`@/lib/${name}`] = await f.compile(`lib/${name}.ts`, name, aliases);
   }
   aliases['./enrich'] = aliases['@/lib/enrich'] = await f.compile('lib/enrich.ts', 'enrich', aliases);

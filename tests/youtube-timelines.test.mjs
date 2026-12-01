@@ -307,9 +307,101 @@ test("fetchYouTubeTranscriptResult formats timed json3/XML and Apify fallback wi
     const apifyRes = await youtube.fetchYouTubeTranscriptResult("abc123XYZ09");
     assert.equal(apifyRes.transcript?.source, "apify");
     assert.equal(apifyRes.transcript?.text, "## [00:00] Intro\n[00:00] Apify start\n## [00:30] Main\n[00:30] Apify main");
+
+    // 4. Mixed timed + untimed json3 preserves all spoken captions
+    globalThis.fetch = async (url) => {
+      const value = String(url);
+      if (value.includes("/watch?")) {
+        return new Response(`<script>var ytInitialPlayerResponse = ${JSON.stringify({
+          videoDetails: { shortDescription: "0:00 Intro\n0:30 Main" },
+          captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ baseUrl: "https://www.youtube.com/api/timedtext?lang=en", languageCode: "en" }] } },
+        })};</script>`);
+      }
+      return Response.json({
+        events: [
+          { tStartMs: 0, segs: [{ utf8: "First line." }] },
+          { segs: [{ utf8: "Untimed middle." }] },
+          { tStartMs: 30_000, segs: [{ utf8: "Third line." }] },
+        ],
+      });
+    };
+    const mixedRes = await youtube.fetchYouTubeTranscriptResult("abc123XYZ09");
+    assert.equal(
+      mixedRes.transcript?.text,
+      "Timelines:\n## [00:00] Intro\n## [00:30] Main\n\nFirst line. Untimed middle. Third line.",
+    );
+
+    // 5. Apify wrapper item with text + ISO timestamp and mixed timed/untimed fallback
+    globalThis.fetch = async (url) => {
+      const value = String(url);
+      if (value.includes("/watch?")) return new Response("");
+      return Response.json([
+        {
+          text: "Outer summary should not shadow segments",
+          timestamp: "2026-01-01T00:00:00Z",
+          segments: [
+            { text: "Nested first.", start: 0 },
+            { text: "Nested second.", start: 4 },
+          ],
+        },
+      ]);
+    };
+    const wrapperRes = await youtube.fetchYouTubeTranscriptResult("abc123XYZ09");
+    assert.equal(wrapperRes.transcript?.text, "[00:00] Nested first.\n[00:04] Nested second.");
   } finally {
     globalThis.fetch = originalFetch;
     if (originalApifyToken === undefined) delete process.env.APIFY_API_TOKEN;
     else process.env.APIFY_API_TOKEN = originalApifyToken;
   }
+});
+
+test("review regressions: description clock prose, long silence offsets, wrapper items, and mixed segments", () => {
+  assert.deepEqual(
+    timelines.extractYouTubeChaptersFromDescription([
+      "New videos every Tuesday at 9:00",
+      "Live Q&A around 14:30",
+      "0:00 Intro",
+      "1:30 Setup",
+    ].join("\n")),
+    [
+      { startSeconds: 0, title: "Intro" },
+      { startSeconds: 90, title: "Setup" },
+    ],
+  );
+
+  assert.deepEqual(
+    provider.extractApifyTranscriptSegments([
+      { text: "Before silence", offset: 1000 },
+      { text: "After silence", offset: 1120 },
+    ]),
+    [
+      { startSeconds: 1000, text: "Before silence" },
+      { startSeconds: 1120, text: "After silence" },
+    ],
+  );
+
+  assert.deepEqual(
+    provider.extractApifyTranscriptSegments([
+      {
+        text: "Outer text",
+        timestamp: "2026-01-01T00:00:00Z",
+        segments: [
+          { text: "Inner one", start: 0 },
+          { text: "Inner two", start: 5 },
+        ],
+      },
+    ]),
+    [
+      { startSeconds: 0, text: "Inner one" },
+      { startSeconds: 5, text: "Inner two" },
+    ],
+  );
+
+  assert.equal(
+    timelines.formatTranscriptWithTimelines({
+      segments: [{ startSeconds: 0, text: "First." }, { startSeconds: 5, text: "Third." }],
+      plainText: "First. Untimed second. Third.",
+    }),
+    "First. Untimed second. Third.",
+  );
 });

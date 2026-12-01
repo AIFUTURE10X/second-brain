@@ -128,8 +128,10 @@ export function formatTranscriptWithTimelines({ segments, chapters, plainText }:
   const cleanChapters = normalizeChapters(chapters || [], true, 1);
   const cleanSegments = (segments || []).filter((s) => Number.isFinite(s.startSeconds) && s.startSeconds >= 0 && s.text.trim().length > 0);
   const cleanPlain = plainText?.trim() || "";
+  const segPlain = normaliseTranscriptText(cleanSegments.map((s) => s.text).join(" "));
+  const normPlain = cleanPlain ? normaliseTranscriptText(cleanPlain) : "";
 
-  if (cleanSegments.length > 0) {
+  if (cleanSegments.length > 0 && (!normPlain || segPlain.length >= normPlain.length)) {
     const grouped = groupTimedSegments(cleanSegments, cleanChapters);
     const lines: string[] = [];
     let chIdx = 0;
@@ -164,9 +166,13 @@ function parseChapterLine(rawLine: string): YouTubeChapter | null {
     return seconds !== null && title ? { startSeconds: seconds, title } : null;
   }
   if (/https?:\/\/\S+$/i.test(noBullet)) return null;
-  const endMatch = /^(.+?)(?:\s*[-–—|]\s*|:\s+|\s+)(?:\[(\d+(?::\d{2}){1,2})\]|\((\d+(?::\d{2}){1,2})\)|(\d+(?::\d{2}){1,2}))\s*$/.exec(noBullet);
+  const endMatch = /^(.+?)(\s*[-–—|]\s*|:\s+|\s+)(?:\[(\d+(?::\d{2}){1,2})\]|\((\d+(?::\d{2}){1,2})\)|(\d+(?::\d{2}){1,2}))\s*$/.exec(noBullet);
   if (!endMatch) return null;
-  const seconds = parseTimestampToSeconds(endMatch[2] || endMatch[3] || endMatch[4] || "");
+  const hasSepOrBrackets = /[-–—|:]/.test(endMatch[2]) || Boolean(endMatch[3] || endMatch[4]);
+  if (!hasSepOrBrackets && /(?:\b(?:at|around|about|before|after|until|til|by|from|since|every)|@)\s*$/i.test(endMatch[1])) {
+    return null;
+  }
+  const seconds = parseTimestampToSeconds(endMatch[3] || endMatch[4] || endMatch[5] || "");
   const title = cleanChapterTitle(endMatch[1] || "");
   return seconds !== null && title ? { startSeconds: seconds, title } : null;
 }
@@ -199,11 +205,7 @@ function activeChapterIndex(sortedChapters: YouTubeChapter[], seconds: number): 
 
 export function extractPlayerDescription(player: unknown): string {
   if (!player || typeof player !== "object") return "";
-  const p = player as {
-    videoDetails?: { shortDescription?: unknown };
-    microformat?: { playerMicroformatRenderer?: { description?: { simpleText?: unknown } } };
-    attributedDescription?: { content?: unknown };
-  };
+  const p = player as { videoDetails?: { shortDescription?: unknown }; microformat?: { playerMicroformatRenderer?: { description?: { simpleText?: unknown } } }; attributedDescription?: { content?: unknown } };
   return [p.videoDetails?.shortDescription, p.microformat?.playerMicroformatRenderer?.description?.simpleText, p.attributedDescription?.content]
     .find((v): v is string => typeof v === "string" && v.trim().length > 0) || "";
 }
@@ -216,10 +218,7 @@ function collectChapterRendererNodes(root: unknown): YouTubeChapter[] {
     const node = stack.pop();
     if (!node || typeof node !== "object" || seen.has(node)) continue;
     seen.add(node);
-    if (Array.isArray(node)) {
-      for (let i = node.length - 1; i >= 0; i -= 1) stack.push(node[i]);
-      continue;
-    }
+    if (Array.isArray(node)) { for (let i = node.length - 1; i >= 0; i -= 1) stack.push(node[i]); continue; }
     const rec = node as Record<string, unknown>;
     if (rec.chapterRenderer && typeof rec.chapterRenderer === "object") {
       const cr = rec.chapterRenderer as { timeRangeStartMillis?: unknown; title?: { simpleText?: unknown; runs?: Array<{ text?: unknown }> } };
@@ -249,9 +248,7 @@ export function extractJsonFromMarkers(source: string, markers: string[]): unkno
         else if (ch === '"') inString = false;
       } else if (ch === '"') inString = true;
       else if (ch === "{") depth += 1;
-      else if (ch === "}" && --depth === 0) {
-        try { return JSON.parse(source.slice(start, i + 1)); } catch { break; }
-      }
+      else if (ch === "}" && --depth === 0) { try { return JSON.parse(source.slice(start, i + 1)); } catch { break; } }
     }
   }
   return null;

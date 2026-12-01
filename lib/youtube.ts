@@ -1,13 +1,31 @@
 import {
   decodeTranscriptEntities,
-  fetchApifyYouTubeTranscript,
+  extractJsonFromMarkers,
+  extractPlayerDescription,
+  extractYouTubeChaptersFromHtml,
+  formatTranscriptWithTimelines,
   normaliseTranscriptText,
+  parseJson3TranscriptSegments,
+  parseXmlTranscriptSegments,
+  PLAYER_RESPONSE_MARKERS,
+  type TranscriptSegment,
+  type YouTubeChapter,
+} from "./youtube-timelines";
+import {
+  fetchApifyYouTubeTranscript,
   type TranscriptFetchResult,
   type YouTubeTranscript,
 } from "./youtube-transcript-provider";
 
 export { extractApifyTranscriptText } from "./youtube-transcript-provider";
 export type { TranscriptFetchFailure, TranscriptFetchResult, TranscriptSource, YouTubeTranscript } from "./youtube-transcript-provider";
+export {
+  extractYouTubeChaptersFromDescription,
+  extractYouTubeChaptersFromHtml,
+  formatTimestamp,
+  formatTranscriptWithTimelines,
+} from "./youtube-timelines";
+export type { TranscriptSegment, YouTubeChapter } from "./youtube-timelines";
 
 export type YouTubeDescriptionLink = {
   url: string;
@@ -84,9 +102,10 @@ export async function fetchYouTubeTranscriptResult(urlOrId: string): Promise<Tra
 
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}&hl=en`;
   const html = await fetchText(watchUrl, YOUTUBE_HEADERS, WATCH_TIMEOUT_MS);
+  const chapters = html ? extractYouTubeChaptersFromHtml(html) : [];
+
   if (html) {
     const tracks = extractCaptionTracks(html);
-
     // YouTube's timed-text endpoint sometimes returns an empty 200 response.
     // Probe concurrently, but stop once the best available track succeeds.
     // Waiting for lower-ranked tracks can add a full timeout to a good result.
@@ -97,7 +116,7 @@ export async function fetchYouTubeTranscriptResult(urlOrId: string): Promise<Tra
       const transcriptUrl = new URL(track.baseUrl);
       transcriptUrl.searchParams.set("fmt", "json3");
       const payload = await fetchText(transcriptUrl.toString(), YOUTUBE_HEADERS, CAPTION_TIMEOUT_MS, controller.signal);
-      const text = payload ? parseYouTubeTranscriptPayload(payload) : "";
+      const text = payload ? formatCaptionPayload(payload, chapters) : "";
       return text ? {
         text,
         source: "youtube-captions" as const,
@@ -116,7 +135,7 @@ export async function fetchYouTubeTranscriptResult(urlOrId: string): Promise<Tra
     }
   }
 
-  return fetchApifyYouTubeTranscript(videoId);
+  return fetchApifyYouTubeTranscript(videoId, chapters);
 }
 
 export async function fetchYouTubeDescriptionLinks(urlOrId: string): Promise<YouTubeDescriptionLink[]> {
@@ -129,8 +148,8 @@ export async function fetchYouTubeDescriptionLinks(urlOrId: string): Promise<You
 }
 
 export function extractYouTubeDescriptionLinksFromHtml(html: string): YouTubeDescriptionLink[] {
-  const player = extractInitialPlayerResponse(html);
-  return extractLinksFromYouTubeDescription(extractYouTubeDescriptionText(player));
+  const player = extractJsonFromMarkers(html, PLAYER_RESPONSE_MARKERS);
+  return extractLinksFromYouTubeDescription(extractPlayerDescription(player));
 }
 
 export function extractLinksFromYouTubeDescription(description: string): YouTubeDescriptionLink[] {
@@ -196,66 +215,11 @@ async function fetchText(url: string, headers: HeadersInit, timeoutMs: number, a
 }
 
 function extractCaptionTracks(html: string): CaptionTrack[] {
-  const player = extractInitialPlayerResponse(html);
+  const player = extractJsonFromMarkers(html, PLAYER_RESPONSE_MARKERS) as {
+    captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: unknown } };
+  } | null;
   const tracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
-  return Array.isArray(tracks) ? tracks.filter((track): track is CaptionTrack => !!track?.baseUrl) : [];
-}
-
-function extractInitialPlayerResponse(html: string): any | null {
-  const markers = [
-    "ytInitialPlayerResponse =",
-    "ytInitialPlayerResponse=",
-    "window[\"ytInitialPlayerResponse\"] =",
-  ];
-
-  for (const marker of markers) {
-    const json = extractJsonObjectAfter(html, marker);
-    if (!json) continue;
-
-    try {
-      return JSON.parse(json);
-    } catch {}
-  }
-
-  return null;
-}
-
-function extractJsonObjectAfter(source: string, marker: string): string | null {
-  const markerIndex = source.indexOf(marker);
-  if (markerIndex === -1) return null;
-
-  const start = source.indexOf("{", markerIndex);
-  if (start === -1) return null;
-
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-
-  for (let i = start; i < source.length; i += 1) {
-    const char = source[i];
-
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (char === "\\") {
-        escaped = true;
-      } else if (char === "\"") {
-        inString = false;
-      }
-      continue;
-    }
-
-    if (char === "\"") {
-      inString = true;
-    } else if (char === "{") {
-      depth += 1;
-    } else if (char === "}") {
-      depth -= 1;
-      if (depth === 0) return source.slice(start, i + 1);
-    }
-  }
-
-  return null;
+  return Array.isArray(tracks) ? tracks.filter((track): track is CaptionTrack => Boolean(track && (track as CaptionTrack).baseUrl)) : [];
 }
 
 function rankCaptionTracks(tracks: CaptionTrack[]): CaptionTrack[] {
@@ -278,14 +242,6 @@ function isAutoGeneratedTrack(track: CaptionTrack): boolean {
 function captionTrackName(track: CaptionTrack): string {
   if (track.name?.simpleText) return track.name.simpleText;
   return (track.name?.runs || []).map((run) => run.text || "").join("").trim();
-}
-
-function extractYouTubeDescriptionText(player: any): string {
-  return [
-    player?.videoDetails?.shortDescription,
-    player?.microformat?.playerMicroformatRenderer?.description?.simpleText,
-    player?.attributedDescription?.content,
-  ].find((value) => typeof value === "string" && value.trim()) || "";
 }
 
 function stripTrailingUrlPunctuation(url: string): string {
@@ -320,15 +276,34 @@ function extractDescriptionLinkLabel(line: string, urlIndex: number): string {
   return before;
 }
 
-function parseJson3Transcript(data: any): string {
+function formatCaptionPayload(payload: string, chapters: YouTubeChapter[]): string {
+  const trimmed = payload.trim();
+  if (!trimmed) return "";
+
+  let segments: TranscriptSegment[] = [];
+  let plainText = "";
+  try {
+    const data = JSON.parse(trimmed);
+    segments = parseJson3TranscriptSegments(data);
+    plainText = parseJson3Transcript(data);
+  } catch {
+    segments = parseXmlTranscriptSegments(trimmed);
+    plainText = parseXmlTranscript(trimmed);
+  }
+
+  if (segments.length === 0 && !plainText) return "";
+  return formatTranscriptWithTimelines({ segments, chapters, plainText });
+}
+
+function parseJson3Transcript(data: { events?: Array<{ segs?: Array<{ utf8?: string }> }> }): string {
   if (!Array.isArray(data?.events)) return "";
 
   const text = data.events
-    .map((event: any) => {
+    .map((event) => {
       if (!Array.isArray(event?.segs)) return "";
       return event.segs
-        .map((segment: any) => typeof segment?.utf8 === "string" ? segment.utf8 : "")
-        .filter((value: string) => value && value !== "\n")
+        .map((segment) => (typeof segment?.utf8 === "string" ? segment.utf8 : ""))
+        .filter((value) => value && value !== "\n")
         .join("")
         .trim();
     })

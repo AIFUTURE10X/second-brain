@@ -929,7 +929,7 @@ export default function CardPopoutPage() {
 
       {/* Transcript — video cards only, collapsed by default. Shares one
           implementation with the expanded grid card. */}
-      {isVideoCard && <TranscriptSection itemId={id} />}
+      {isVideoCard && <TranscriptSection itemId={id} videoUrl={form.url} />}
 
       <label className="block text-[11px] font-mono text-gray-400 mb-1.5 tracking-wide">
         Website links <span className="text-gray-600 font-normal">(quick links shown on the card)</span>

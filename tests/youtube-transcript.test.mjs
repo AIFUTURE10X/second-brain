@@ -8,12 +8,19 @@ import ts from "typescript";
 
 const sourcePath = new URL("../lib/youtube.ts", import.meta.url);
 const providerSourcePath = new URL("../lib/youtube-transcript-provider.ts", import.meta.url);
-const providerSource = await readFile(providerSourcePath, "utf8");
+const timelinesSourcePath = new URL("../lib/youtube-timelines.ts", import.meta.url);
+const timelinesSource = await readFile(timelinesSourcePath, "utf8");
+const timelinesTranspiled = ts.transpileModule(timelinesSource, {
+  compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const providerSource = (await readFile(providerSourcePath, "utf8"))
+  .replaceAll('"./youtube-timelines"', '"./youtube-timelines.mjs"');
 const providerTranspiled = ts.transpileModule(providerSource, {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const source = (await readFile(sourcePath, "utf8"))
-  .replaceAll('"./youtube-transcript-provider"', '"./youtube-transcript-provider.mjs"');
+  .replaceAll('"./youtube-transcript-provider"', '"./youtube-transcript-provider.mjs"')
+  .replaceAll('"./youtube-timelines"', '"./youtube-timelines.mjs"');
 const transpiled = ts.transpileModule(source, {
   compilerOptions: {
     module: ts.ModuleKind.ES2022,
@@ -22,6 +29,7 @@ const transpiled = ts.transpileModule(source, {
 }).outputText;
 const tempDir = await mkdtemp(path.join(tmpdir(), "second-brain-youtube-"));
 const tempModule = path.join(tempDir, "youtube.mjs");
+await writeFile(path.join(tempDir, "youtube-timelines.mjs"), timelinesTranspiled);
 await writeFile(path.join(tempDir, "youtube-transcript-provider.mjs"), providerTranspiled);
 await writeFile(tempModule, transpiled);
 const youtube = await import(pathToFileURL(tempModule).href);

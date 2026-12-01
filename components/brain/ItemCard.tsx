@@ -668,7 +668,7 @@ export function ItemCard({
             {/* Transcript loads only once a video card is expanded — one card
                 at a time, so the grid never pulls this text in bulk. */}
             {expanded && !isCompact && !isList && isVideoUrl(item.url) && (
-              <TranscriptSection itemId={item.id} variant="inline" />
+              <TranscriptSection itemId={item.id} videoUrl={item.url} variant="inline" />
             )}
 
             {expanded && relatedItems.length > 0 && !isCompact && !isList && (

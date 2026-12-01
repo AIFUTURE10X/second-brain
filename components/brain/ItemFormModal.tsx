@@ -738,7 +738,7 @@ export function ItemFormModal({
                 a transcript is keyed to an item id, so there's nothing to fetch
                 or show while creating an unsaved card. */}
             {editingId && isVideoUrl(form.url) && (
-              <TranscriptSection itemId={editingId} />
+              <TranscriptSection itemId={editingId} videoUrl={form.url} />
             )}
 
             <label className="block text-[11px] font-mono text-gray-400 mb-1.5 tracking-wide">

@@ -21,6 +21,7 @@ import {
 import { parseViewMode, type ViewMode } from "@/lib/view-mode";
 import { compressImageForUpload } from "@/lib/image-compression";
 import { draftStorageKey } from "@/lib/item-draft-autosave";
+import { hasNoteEntryContent, prepareNoteEntriesForSave } from "@/lib/note-entries";
 import { normalizeChecklistItems, type ChecklistItem } from "@/lib/task-checklists";
 import {
   CUSTOM_SAVED_VIEWS_KEY,
@@ -1034,10 +1035,10 @@ export default function Brain() {
   };
 
   const handleSave = async (andAddAnother = false, force = false) => {
-    if (!form.title.trim() && !form.content.trim() && !form.url.trim()) return;
+    const noteEntries = prepareNoteEntriesForSave(form.noteEntries);
+    if (!form.title.trim() && !form.content.trim() && !form.url.trim() && noteEntries.length === 0) return;
     setSaving(true);
     const tags = form.tags.split(",").map(t => t.trim()).filter(Boolean);
-    const noteEntries = form.noteEntries.filter(e => e.body.trim().length > 0);
     const checklistItems = normalizeChecklistItems(form.checklistItems);
     const { relatedItemIds, reminderId, reminderDueAt, reminderMessage, reminderRecurrence, recurrence, websiteLinks: rawWebsiteLinks, ...itemForm } = form;
     // Drop blank rows and normalize bare hosts to https:// before saving.
@@ -1861,7 +1862,7 @@ export default function Brain() {
     .filter(i => {
       if (!withNotesOnly) return true;
       const hasLegacy = (i.notes?.trim().length ?? 0) > 0;
-      const hasEntry = (i.noteEntries || []).some(e => e.body?.trim().length > 0);
+      const hasEntry = (i.noteEntries || []).some(hasNoteEntryContent);
       return hasLegacy || hasEntry;
     })
     .filter(i => !favouritesOnly || !!i.favourite)
@@ -1919,7 +1920,7 @@ export default function Brain() {
   const allTags = [...new Set(items.flatMap(i => i.tags || []))];
   const withNotesCount = items.filter(i => {
     const hasLegacy = (i.notes?.trim().length ?? 0) > 0;
-    const hasEntry = (i.noteEntries || []).some(e => e.body?.trim().length > 0);
+    const hasEntry = (i.noteEntries || []).some(hasNoteEntryContent);
     return hasLegacy || hasEntry;
   }).length;
   const favouriteCount = items.filter(i => i.favourite).length;

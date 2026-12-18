@@ -217,6 +217,7 @@ export async function POST(req: NextRequest) {
       content: body.content || "",
       url,
       notes: body.notes || "",
+      noteEntries: Array.isArray(body.noteEntries) ? body.noteEntries : [],
       tags: itemTags,
       category: itemCategory,
       pinned: body.pinned || false,

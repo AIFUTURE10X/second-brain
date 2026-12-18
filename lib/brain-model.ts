@@ -1,4 +1,7 @@
 import type { ChecklistItem } from "./task-checklists";
+import type { NoteTable, NoteTableColumn, NoteTableRow } from "./note-entries";
+
+export type { NoteTable, NoteTableColumn, NoteTableRow };
 
 export type ItemType = "note" | "link" | "clip" | "thought" | "task" | "memory" | "folder";
 export type WorkflowStatus = "inbox" | "active" | "waiting" | "done" | "archived";
@@ -15,6 +18,7 @@ export interface NoteEntry {
   body: string;
   createdAt: string;
   updatedAt: string;
+  table?: NoteTable;
 }
 
 export interface WebsiteLink {
@@ -165,7 +169,11 @@ export function hasMeaningfulFormContent(form: {
     form.category.trim() ||
     form.reminderDueAt.trim() ||
     form.reminderMessage.trim() ||
-    form.noteEntries.some(entry => entry.body.trim()) ||
+    form.noteEntries.some(entry => (
+      entry.body.trim() ||
+      entry.table?.columns.some(col => col.title.trim()) ||
+      entry.table?.rows.some(row => row.cells.some(cell => cell.trim()))
+    )) ||
     form.checklistItems.some(item => item.text.trim()) ||
     form.websiteLinks.some(link => link.url.trim()) ||
     form.attachments.length > 0 ||

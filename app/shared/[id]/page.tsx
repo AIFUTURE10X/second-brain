@@ -4,7 +4,9 @@ import { items } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { verifyShareToken } from "@/lib/share-links";
 import { CardDate } from "@/components/brain/CardDate";
+import { SplitNoteTableView } from "@/components/brain/SplitNoteTableView";
 import { LinkifiedText } from "@/components/LinkifiedText";
+import { hasNoteEntryContent } from "@/lib/note-entries";
 import type { Metadata } from "next";
 
 // Read-only share view (roadmap 3.3): /shared/<id>?share=<HMAC> renders one
@@ -34,7 +36,7 @@ export default async function SharedCardPage({
   }
   if (!row) notFound();
 
-  const noteEntries = (row.noteEntries || []).filter(entry => entry.body?.trim());
+  const noteEntries = (row.noteEntries || []).filter(hasNoteEntryContent);
   const websiteLinks = (row.websiteLinks || []).filter(link => link.url);
   const checklist = row.checklistItems || [];
 
@@ -112,8 +114,14 @@ export default async function SharedCardPage({
                 </div>
               )}
               {noteEntries.map(entry => (
-                <div key={entry.id} className="mb-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-300">
-                  <LinkifiedText text={entry.body} />
+                <div key={entry.id} className="mb-3">
+                  {entry.table ? (
+                    <SplitNoteTableView table={entry.table} size="page" />
+                  ) : (
+                    <div className="whitespace-pre-wrap text-sm leading-relaxed text-gray-300">
+                      <LinkifiedText text={entry.body} />
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

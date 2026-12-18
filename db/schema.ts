@@ -1,6 +1,9 @@
 import { sql } from "drizzle-orm";
 import { pgTable, text, boolean, integer, uuid, timestamp, jsonb, uniqueIndex, index, customType, vector } from "drizzle-orm/pg-core";
 import type { ChecklistItem } from "@/lib/task-checklists";
+import type { NoteTable, NoteTableColumn, NoteTableRow } from "@/lib/note-entries";
+
+export type { NoteTable, NoteTableColumn, NoteTableRow };
 
 // Postgres tsvector — drizzle-orm has no built-in column type for it.
 const tsvector = customType<{ data: string }>({
@@ -21,6 +24,7 @@ export type NoteEntry = {
   body: string;
   createdAt: string; // ISO
   updatedAt: string; // ISO
+  table?: NoteTable;
 };
 
 // Curated website links attached to a card — a hand-maintained list, distinct

@@ -13,7 +13,9 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { openLocalPathInDesktop, openLocalFileLink } from "@/lib/desktop";
 import { TranscriptSection, isVideoUrl } from "@/components/brain/TranscriptSection";
 import { CardSummary } from "@/components/brain/CardSummary";
-import { isAiSummaryEntry } from "@/lib/item-summary";
+import { NoteEntriesEditor } from "@/components/brain/NoteEntriesEditor";
+import type { NoteEntry } from "@/lib/brain-model";
+import { prepareNoteEntriesForSave } from "@/lib/note-entries";
 import { IdeaToggleButton } from "@/components/brain/IdeaToggle";
 import { AssetSendButton, type AssetChoice } from "@/components/brain/AssetSendButton";
 import { assetNotice, setAssetTagText } from "@/lib/aios-asset.mjs";
@@ -26,13 +28,6 @@ interface Attachment {
   name: string;
   contentType: string;
   size: number;
-}
-
-interface NoteEntry {
-  id: string;
-  body: string;
-  createdAt: string;
-  updatedAt: string;
 }
 
 interface WebsiteLink {
@@ -102,12 +97,6 @@ const newEntryId = () =>
     ? crypto.randomUUID()
     : `e_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
-const formatStamp = (iso: string) => {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-};
-
 function toDateTimeLocal(value?: string | null): string {
   if (!value) return "";
   const date = new Date(value);
@@ -173,30 +162,6 @@ export default function CardPopoutPage() {
   const channelRef = useRef<BroadcastChannel | null>(null);
   const clientIdRef = useRef<string>("");
   const dirtyRef = useRef(false);
-  const focusEntryIdRef = useRef<string | null>(null);
-  const entryRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
-
-  const addNoteEntry = () => {
-    const now = new Date().toISOString();
-    const entry: NoteEntry = { id: newEntryId(), body: "", createdAt: now, updatedAt: now };
-    focusEntryIdRef.current = entry.id;
-    setForm(f => ({ ...f, noteEntries: [...f.noteEntries, entry] }));
-    setDirty(true);
-  };
-
-  const updateNoteEntry = (id: string, body: string) => {
-    const now = new Date().toISOString();
-    setForm(f => ({
-      ...f,
-      noteEntries: f.noteEntries.map(e => e.id === id ? { ...e, body, updatedAt: now } : e),
-    }));
-    setDirty(true);
-  };
-
-  const deleteNoteEntry = (id: string) => {
-    setForm(f => ({ ...f, noteEntries: f.noteEntries.filter(e => e.id !== id) }));
-    setDirty(true);
-  };
 
   const commitNewLink = () => {
     const url = newLinkUrl.trim();
@@ -251,17 +216,6 @@ export default function CardPopoutPage() {
     setForm(f => ({ ...f, checklistItems: f.checklistItems.filter(item => item.id !== id) }));
     setDirty(true);
   };
-
-  useEffect(() => {
-    const target = focusEntryIdRef.current;
-    if (!target) return;
-    const el = entryRefs.current[target];
-    if (el) {
-      el.focus();
-      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      focusEntryIdRef.current = null;
-    }
-  }, [form.noteEntries]);
 
   useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
 
@@ -461,8 +415,8 @@ export default function CardPopoutPage() {
     setSaving(true);
     const tags = form.tags.split(",").map(t => t.trim()).filter(Boolean);
     const { reminderId, reminderDueAt, reminderMessage, websiteLinks: rawWebsiteLinks, ...itemForm } = form;
-    // Drop entries whose body is entirely empty so we don't persist accidental blanks.
-    const entries = form.noteEntries.filter(e => e.body.trim().length > 0);
+    // Drop empty entries and normalize split-table widths/bodies before saving.
+    const entries = prepareNoteEntriesForSave(form.noteEntries);
     const checklistItems = normalizeChecklistItems(form.checklistItems);
     // Drop blank rows and normalize bare hosts to https:// before saving.
     const websiteLinks = rawWebsiteLinks
@@ -874,58 +828,27 @@ export default function CardPopoutPage() {
         className="w-full px-3 py-2.5 bg-brand-muted border border-brand-border rounded-lg text-sm text-gray-300 outline-none mb-2.5 resize-y leading-relaxed placeholder:text-gray-500"
       />
 
-      <label className="block text-[11px] font-mono text-gray-400 mb-1.5 tracking-wide">
-        Notes <span className="text-gray-600 font-normal">(each entry is independently editable / deletable)</span>
-      </label>
-      <div className="flex flex-col gap-2 mb-2">
-        {form.noteEntries.map(entry => (
-          <div key={entry.id} className="rounded-lg border border-brand-border bg-brand-muted">
-            <div className="flex items-center gap-2 px-3 py-1.5 border-b border-brand-border">
-              <span className="text-[10px] font-mono text-gray-500">{isAiSummaryEntry(entry.body) ? "Edit summary · " : ""}{formatStamp(entry.createdAt)}</span>
-              {entry.updatedAt && entry.updatedAt !== entry.createdAt && (
-                <span className="text-[10px] font-mono text-gray-600">· edited {formatStamp(entry.updatedAt)}</span>
-              )}
-              <div className="flex-1" />
-              <button
-                type="button"
-                onClick={() => deleteNoteEntry(entry.id)}
-                aria-label="Delete entry"
-                title="Delete entry"
-                className="text-[11px] font-mono text-gray-500 hover:text-red-400 transition px-1"
-              >×</button>
-            </div>
-            <textarea
-              ref={el => { entryRefs.current[entry.id] = el; }}
-              value={entry.body}
-              onChange={e => updateNoteEntry(entry.id, e.target.value)}
-              placeholder="Write a note..."
-              aria-label="Note entry"
-              rows={3}
-              className="w-full px-3 py-2 bg-transparent text-sm text-gray-300 outline-none resize-y leading-relaxed placeholder:text-gray-500"
-            />
-          </div>
-        ))}
-      </div>
-      <div className="flex items-center gap-3 mb-2.5">
-        <button
-          type="button"
-          onClick={addNoteEntry}
-          className="text-[11px] font-mono text-gray-500 hover:text-gray-300 transition"
-        >
-          + Add entry
-        </button>
-        <button
-          type="button"
-          disabled={summarizing || saving}
-          onClick={handleSummarize}
-          title="Generate a short card overview and a detailed summary"
-          className="px-2.5 py-1 rounded-md text-[11px] font-mono transition hover:brightness-125 active:scale-95 disabled:opacity-50 flex items-center gap-1.5"
-          style={{ border: "1px solid #56CCF230", background: "#56CCF210", color: "#56CCF2" }}
-        >
-          {summarizing && <span className="inline-block w-3 h-3 border border-current border-t-transparent rounded-full" style={{ animation: "spin 0.6s linear infinite" }} />}
-          {summarizing ? "Summarizing…" : "✦ Summarize"}
-        </button>
-      </div>
+      <NoteEntriesEditor
+        entries={form.noteEntries}
+        showSummaryPrefix
+        onChange={noteEntries => {
+          setForm(f => ({ ...f, noteEntries }));
+          setDirty(true);
+        }}
+        extraActions={
+          <button
+            type="button"
+            disabled={summarizing || saving}
+            onClick={handleSummarize}
+            title="Generate a short card overview and a detailed summary"
+            className="px-2.5 py-1 rounded-md text-[11px] font-mono transition hover:brightness-125 active:scale-95 disabled:opacity-50 flex items-center gap-1.5"
+            style={{ border: "1px solid #56CCF230", background: "#56CCF210", color: "#56CCF2" }}
+          >
+            {summarizing && <span className="inline-block w-3 h-3 border border-current border-t-transparent rounded-full" style={{ animation: "spin 0.6s linear infinite" }} />}
+            {summarizing ? "Summarizing…" : "✦ Summarize"}
+          </button>
+        }
+      />
 
       {/* Transcript — video cards only, collapsed by default. Shares one
           implementation with the expanded grid card. */}

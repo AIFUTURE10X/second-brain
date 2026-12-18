@@ -7,11 +7,38 @@ import { z } from "zod";
 export const itemTypeSchema = z.enum(["note", "link", "clip", "thought", "task", "memory", "folder"]);
 export const workflowStatusSchema = z.enum(["inbox", "active", "waiting", "done", "archived"]);
 
+const noteTableColumnSchema = z
+  .object({
+    id: z.string().min(1),
+    title: z.string(),
+    width: z.number().finite().positive().max(100),
+  })
+  .strict();
+
+const noteTableRowSchema = z
+  .object({
+    id: z.string().min(1),
+    cells: z.array(z.string()),
+  })
+  .strict();
+
+const noteTableSchema = z
+  .object({
+    columns: z.array(noteTableColumnSchema).min(1).max(6),
+    rows: z.array(noteTableRowSchema).min(1).max(100),
+  })
+  .strict()
+  .refine(
+    table => table.rows.every(row => row.cells.length === table.columns.length),
+    "Every row must have one cell per column"
+  );
+
 const noteEntrySchema = z.object({
   id: z.string(),
   body: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  table: noteTableSchema.optional(),
 });
 
 const checklistItemSchema = z.object({

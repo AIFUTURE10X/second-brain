@@ -81,10 +81,58 @@ async function saveToBrain(payload, config) {
       body: JSON.stringify(payload),
     });
     flashBadge(res.ok ? "✓" : "!", res.ok ? "#6FCF97" : "#EB5757");
+    // The save is already done here, so nothing below can affect it.
+    // Annotations are skipped: they usually land on a card that is already filed.
+    if (res.ok && !payload.annotate) await offerCategory(await res.json().catch(() => null));
   } catch {
     flashBadge("!", "#EB5757");
   }
 }
+
+// After a quick save, open a small prompt under the toolbar icon to file the
+// new card. It is optional: where Chrome can't open it (before version 127, or
+// with no focused window) the save simply finishes as it always did.
+async function offerCategory(card) {
+  if (!card?.id) return;
+  let tabId;
+  try {
+    // The tab in front now, which may not be the one that was saved.
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    tabId = tab?.id;
+    if (!tabId) return;
+    const params = new URLSearchParams({ id: card.id, title: card.title || "" });
+    await chrome.action.setPopup({ tabId, popup: `after-save.html?${params}` });
+    await chrome.action.openPopup({ windowId: tab.windowId });
+  } catch {
+  } finally {
+    // Clicking the icon must always open the normal capture popup.
+    if (tabId) await chrome.action.setPopup({ tabId, popup: "popup.html" }).catch(() => {});
+  }
+}
+
+// Runs here rather than in the prompt, so closing the prompt can't cancel it.
+async function setCategory({ id, category }) {
+  try {
+    const config = await loadConfig();
+    if (!config) return false;
+    const res = await fetch(`${config.host}/api/items`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "x-api-key": config.key },
+      body: JSON.stringify({ id, category }),
+    });
+    if (!res.ok) throw new Error(`Category update failed (${res.status})`);
+    return true;
+  } catch {
+    flashBadge("!", "#EB5757");
+    return false;
+  }
+}
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type !== "set-category") return false;
+  setCategory(message).then(sendResponse);
+  return true; // answered asynchronously
+});
 
 // On a PDF tab the file itself is uploaded too, so the card keeps the
 // document even if the link dies (and local files become shareable).

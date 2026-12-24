@@ -136,7 +136,8 @@ Request bodies are validated with zod; invalid payloads return
   + `API_SECRET` in the popup. The popup's Category list files the capture under
   an existing category or a new one you type. Right-click anywhere for "Save page / link /
   selection to Brain" or "Save page / link as business idea" (result flashes
-  on the toolbar badge). Shortcuts:
+  on the toolbar badge). After one of these, or the save shortcut, a small prompt offers
+  your categories; ignore it and the card stays saved as it is (Chrome 127+). Shortcuts:
   Ctrl/Cmd+Shift+S saves the page, Ctrl/Cmd+Shift+L annotates the page's
   existing card with the highlighted text. On a tab showing a PDF (web or
   local), the popup and Ctrl/Cmd+Shift+S also upload the PDF itself as a card

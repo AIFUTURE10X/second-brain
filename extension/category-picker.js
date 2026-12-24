@@ -1,6 +1,7 @@
-// Category picker for the capture popup: a list of the categories already in
-// Second Brain, plus "New category…" for typing one that doesn't exist yet
-// (/api/save creates it). Classic script — sets globalThis.SecondBrainCategories.
+// Categories for the capture popup and the after-save prompt. createPicker is
+// the popup's list of existing categories plus "New category…" for typing one
+// that doesn't exist yet (the API creates it).
+// Classic script — sets globalThis.SecondBrainCategories.
 (() => {
   // Option values are prefixed so no category name can collide with these.
   const NEW_VALUE = "new";
@@ -32,6 +33,24 @@
     const rows = await res.json();
     if (!Array.isArray(rows)) throw new Error("Unexpected categories response");
     return rows.map(({ id, name, parentId }) => ({ id, name, parentId }));
+  }
+
+  // Calls onRows with the last known list at once, then with the live one.
+  // Resolves to "" or, when the live list can't be had, a message to show.
+  async function loadCategories(config, onRows) {
+    const { [CACHE_KEY]: cache } = await chrome.storage.local.get([CACHE_KEY]);
+    const cached = cache?.host === config.host ? cache.rows : [];
+    onRows(cached);
+    try {
+      const rows = await fetchCategories(config);
+      onRows(rows);
+      await chrome.storage.local.set({ [CACHE_KEY]: { host: config.host, rows } });
+      return "";
+    } catch {
+      return cached.length
+        ? "Couldn't refresh the list, so it may be out of date."
+        : "Couldn't load your categories. You can still type one.";
+    }
   }
 
   function createPicker({ select, input, hint }) {
@@ -79,27 +98,17 @@
       async load(config) {
         const id = ++loadId;
         hint.hidden = true;
-        const { [CACHE_KEY]: cache } = await chrome.storage.local.get([CACHE_KEY]);
-        if (id !== loadId) return;
-        const cached = cache?.host === config.host ? cache.rows : [];
-        render(cached);
-        syncInput();
-        try {
-          const rows = await fetchCategories(config);
+        const problem = await loadCategories(config, rows => {
           if (id !== loadId) return;
           render(rows);
           syncInput();
-          await chrome.storage.local.set({ [CACHE_KEY]: { host: config.host, rows } });
-        } catch {
-          if (id !== loadId) return;
-          hint.textContent = cached.length
-            ? "Couldn't refresh the list, so it may be out of date."
-            : "Couldn't load your categories. You can still type one.";
-          hint.hidden = false;
-        }
+        });
+        if (id !== loadId || !problem) return;
+        hint.textContent = problem;
+        hint.hidden = false;
       },
     };
   }
 
-  globalThis.SecondBrainCategories = { orderCategories, createPicker };
+  globalThis.SecondBrainCategories = { orderCategories, loadCategories, createPicker };
 })();

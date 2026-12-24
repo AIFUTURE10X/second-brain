@@ -189,10 +189,15 @@ export async function POST(req: NextRequest) {
         patch.notes = appendYouTubeDescriptionLinksToNotes(notes, descriptionLinks);
       }
       if (nextTags !== tags) patch.tags = nextTags;
-      if (nextCategory && nextCategory !== category) patch.category = nextCategory;
 
-      if (Object.keys(patch).length > 0) {
-        await db.update(items).set({ ...patch, updatedAt: new Date() }).where(eq(items.id, row.id));
+      // The extension asks for a category right after saving, so one may have
+      // been chosen while the AI was still thinking. Only fill a blank.
+      const suggestedCategory = nextCategory && nextCategory !== category
+        ? { category: sqlExpr`case when ${items.category} = '' then ${nextCategory} else ${items.category} end` }
+        : {};
+      const updates = { ...patch, ...suggestedCategory };
+      if (Object.keys(updates).length > 0) {
+        await db.update(items).set({ ...updates, updatedAt: new Date() }).where(eq(items.id, row.id));
       }
     } catch (error) {
       console.error("Post-save enrichment failed:", error);

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Saved to Brain</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 280px;
+      padding: 14px;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0D0F12;
+      color: #E0E0E0;
+    }
+    h1 { font-size: 14px; font-weight: 600; color: #6FCF97; }
+    .title {
+      margin: 2px 0 10px;
+      font-size: 12px;
+      color: #999;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    input {
+      width: 100%;
+      padding: 8px 10px;
+      background: #181B21;
+      border: 1px solid #252830;
+      border-radius: 8px;
+      color: #ccc;
+      font-size: 13px;
+      outline: none;
+    }
+    input::placeholder { color: #888; }
+    input:focus { border-color: #E8A83890; }
+    .list { max-height: 210px; margin-top: 8px; overflow-y: auto; }
+    .list button {
+      display: block;
+      width: 100%;
+      padding: 7px 10px;
+      border: none;
+      border-radius: 6px;
+      background: none;
+      color: #ccc;
+      font: inherit;
+      font-size: 13px;
+      text-align: left;
+      overflow-wrap: anywhere;
+      cursor: pointer;
+    }
+    .list button:hover, .list button:focus-visible { background: #E8A83820; color: #E8A838; outline: none; }
+    .list button.create { color: #E8A838; }
+    .list button:disabled { opacity: 0.5; cursor: default; }
+    .status { margin-top: 8px; font-size: 12px; line-height: 1.4; color: #999; }
+    .status.ok { color: #6FCF97; }
+    .status.err { color: #EB5757; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <h1>✓ Saved to Brain</h1>
+  <div class="title" id="title"></div>
+  <input id="search" placeholder="Add a category…" aria-label="Find or name a category" autocomplete="off" autofocus />
+  <div class="list" id="list"></div>
+  <div class="status" id="status" role="status" hidden></div>
+
+  <script src="category-picker.js"></script>
+  <script src="after-save.js"></script>
+</body>
+</html>

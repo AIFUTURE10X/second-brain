@@ -24,7 +24,7 @@ test("compact titles get their own line under the status badges", () => {
 });
 
 test("card previews crop near-fit images and show odd-shaped screenshots whole", () => {
-  assert.match(cardSource, /<CardPreviewImage src=\{previewImageSrc \|\| ""\} alwaysCrop=\{isYouTube\}/);
+  assert.match(cardSource, /<CardPreviewImage src=\{preview\.src\} alwaysCrop=\{isYouTube\}/);
   assert.match(previewImageSource, /const MAX_CROP_SHAPE_RATIO = 1\.25;/);
   assert.match(previewImageSource, /new ResizeObserver\(update\)/);
   assert.match(previewImageSource, /fit === "contain" \? "object-contain"/);
@@ -59,11 +59,11 @@ test("list cards reserve room for readable summaries without a clipping height",
   assert.match(cardSource, /className="h-full w-full object-cover object-center"/);
   assert.match(cardSource, /slice\(0, 1\)\.map\(\(tag, ti\)/);
   assert.doesNotMatch(cardSource, /isList \? "h-full overflow-hidden px-2 py-1\.5"/);
-  assert.doesNotMatch(cardSource, /hasPreview && isList && \(/);
+  assert.doesNotMatch(cardSource, /\{preview && isList && \(/);
 });
 
 test("expanded cards widen across the grid instead of growing as skinny columns", () => {
-  assert.match(cardSource, /const expandedCardClass = expanded \? \(hasPreview \?/);
+  assert.match(cardSource, /const expandedCardClass = expanded \? \(preview \?/);
   assert.match(cardSource, /col-span-full lg:grid lg:grid-cols-\[minmax\(17rem,24rem\)_minmax\(0,1fr\)\]/);
   assert.match(cardSource, /const expandedBodyClass = "min-h-0 max-h-\[calc\(100vh-12rem\)\] overflow-y-auto p-4 lg:p-5"/);
   assert.match(cardSource, /const previewClass = expanded/);

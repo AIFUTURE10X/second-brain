@@ -9,6 +9,7 @@ let pageContentType = "";
 let selectedText = "";
 let selectedType = "link";
 let pdfMode = false;
+let categoryPicker = null;
 
 function normalizeHost(rawHost) {
   try {
@@ -27,6 +28,12 @@ function resolveConfiguredHost(rawHost) {
 
 // Init
 document.addEventListener("DOMContentLoaded", async () => {
+  categoryPicker = SecondBrainCategories.createPicker({
+    select: document.getElementById("categorySelect"),
+    input: document.getElementById("newCategoryInput"),
+    hint: document.getElementById("categoryHint"),
+  });
+
   // Load config
   const stored = await chrome.storage.local.get(["host", "key"]);
   config.host = resolveConfiguredHost(stored.host);
@@ -125,6 +132,7 @@ function showSetup() {
 function showMain() {
   document.getElementById("setup").classList.remove("show");
   document.getElementById("main").classList.add("show");
+  categoryPicker.load(config);
 }
 
 function showSetupError(msg) {
@@ -204,6 +212,12 @@ async function saveConfig() {
 }
 
 async function saveItem() {
+  if (categoryPicker.needsName()) {
+    showSaveError("Name the new category, or pick one from the list.");
+    document.getElementById("newCategoryInput").focus();
+    return;
+  }
+
   const btn = document.getElementById("saveBtn");
   const status = document.getElementById("status");
   btn.disabled = true;
@@ -214,7 +228,7 @@ async function saveItem() {
   const title = document.getElementById("titleInput").value.trim();
   const notes = document.getElementById("notesInput").value.trim();
   const tags = document.getElementById("tagsInput").value.trim();
-  const category = document.getElementById("categoryInput").value.trim();
+  const category = categoryPicker.value();
 
   const attachPdf = pdfMode && document.getElementById("attachPdf").checked;
   // The uploaded copy replaces a local file:// URL, which only opens on this machine.

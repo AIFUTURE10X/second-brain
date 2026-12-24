@@ -133,7 +133,8 @@ Request bodies are validated with zod; invalid payloads return
 ## Satellites
 
 - **Extension** (`extension/`): load unpacked in Chrome, set the deployment URL
-  + `API_SECRET` in the popup. Right-click anywhere for "Save page / link /
+  + `API_SECRET` in the popup. The popup's Category list files the capture under
+  an existing category or a new one you type. Right-click anywhere for "Save page / link /
   selection to Brain" or "Save page / link as business idea" (result flashes
   on the toolbar badge). Shortcuts:
   Ctrl/Cmd+Shift+S saves the page, Ctrl/Cmd+Shift+L annotates the page's

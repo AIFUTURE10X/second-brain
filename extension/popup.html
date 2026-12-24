@@ -52,8 +52,10 @@
     }
     input:focus, textarea:focus { border-color: #E8A83860; }
     textarea { resize: vertical; min-height: 50px; font-family: inherit; }
-    .row { display: flex; gap: 8px; }
-    .row > * { flex: 1; }
+    select:focus { border-color: #E8A83860; }
+    select { cursor: pointer; }
+    [hidden] { display: none; }
+    .category-hint { color: #999; }
     .types { display: flex; gap: 4px; margin-bottom: 10px; }
     .types button {
       flex: 1;
@@ -203,10 +205,12 @@
 
     <input id="titleInput" placeholder="Title (auto-filled from page)" />
     <textarea id="notesInput" placeholder="My notes on this..." rows="2"></textarea>
-    <div class="row">
-      <input id="tagsInput" placeholder="e.g. python, tutorial" />
-      <input id="categoryInput" placeholder="Category (optional)" />
-    </div>
+    <label for="categorySelect">Category</label>
+    <select id="categorySelect"></select>
+    <input id="newCategoryInput" placeholder="Name the new category" aria-label="New category name" hidden />
+    <div class="hint category-hint" id="categoryHint" role="status" hidden></div>
+    <label for="tagsInput">Tags</label>
+    <input id="tagsInput" placeholder="e.g. python, tutorial" />
 
     <button class="btn" id="saveBtn">Save to Brain</button>
     <button class="btn btn-secondary" id="settingsBtn">Settings</button>
@@ -215,6 +219,7 @@
   </div>
 
   <script src="pdf-capture.js"></script>
+  <script src="category-picker.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

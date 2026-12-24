@@ -21,6 +21,7 @@ import { hasIdeaTag } from "@/lib/business-idea.mjs";
 import { localFileViewerHref, isLocalFileUrl } from "@/lib/local-file-links";
 import { demoViewerHref } from "@/lib/demo-links.mjs";
 import { TranscriptSection, isVideoUrl } from "./TranscriptSection";
+import { cardPreview } from "@/lib/card-preview.mjs";
 import { CardPreviewImage } from "./CardPreviewImage";
 
 interface ItemCardProps {
@@ -100,14 +101,9 @@ export function ItemCard({
   const checklist = expanded ? checklistItems : checklistItems.slice(0, 3);
   const taskProgress = checklistProgress(checklistItems);
   const hasChecklist = item.type === "task" && checklistItems.length > 0;
-  const firstImageAttachment = (item.attachments || []).find(a => a.contentType?.startsWith("image/") && !failedPreviewUrls.has(a.url));
-  const hasOgPreview = !!(item.ogImage && !failedPreviewUrls.has(item.ogImage) && (item.type === "link" || item.type === "clip"));
-  const hasAttachmentPreview = !hasOgPreview && !!firstImageAttachment;
-  const hasPreview = hasOgPreview || hasAttachmentPreview;
-  const previewImageSrc = hasOgPreview ? item.ogImage : firstImageAttachment?.url;
-  const previewLinkUrl = hasOgPreview ? item.url : firstImageAttachment?.url;
-  const displayedAttachments = hasAttachmentPreview
-    ? (item.attachments || []).filter(a => a.url !== firstImageAttachment?.url)
+  const preview = cardPreview(item, failedPreviewUrls);
+  const displayedAttachments = preview?.coversAttachment
+    ? (item.attachments || []).filter(a => a.url !== preview.src)
     : (item.attachments || []);
   const isYouTube = item.siteName === "YouTube";
   const cardHasAiSummary = !!getItemSummary(item);
@@ -115,7 +111,7 @@ export function ItemCard({
   const isList = density === "list" && !expanded;
   const compactCardClass = isCompact ? "min-h-[13rem] flex flex-col" : "";
   const listCardClass = isList ? "min-h-[12rem] flex flex-col" : "";
-  const expandedCardClass = expanded ? (hasPreview ? "col-span-full lg:grid lg:grid-cols-[minmax(17rem,24rem)_minmax(0,1fr)] min-[1500px]:grid-cols-[minmax(18rem,28rem)_minmax(0,1fr)] max-h-[calc(100vh-12rem)]" : "col-span-full max-h-[calc(100vh-12rem)]") : "";
+  const expandedCardClass = expanded ? (preview ? "col-span-full lg:grid lg:grid-cols-[minmax(17rem,24rem)_minmax(0,1fr)] min-[1500px]:grid-cols-[minmax(18rem,28rem)_minmax(0,1fr)] max-h-[calc(100vh-12rem)]" : "col-span-full max-h-[calc(100vh-12rem)]") : "";
   const compactPreviewClass = "relative block w-full aspect-video bg-brand-muted overflow-hidden group shrink-0";
   const listPreviewStripClass = "relative block h-9 w-full shrink-0 overflow-hidden bg-brand-muted";
   const previewClass = expanded
@@ -242,20 +238,20 @@ export function ItemCard({
 
       {isList && (
         <>
-          {hasPreview ? (
+          {preview ? (
             <a
-              href={previewLinkUrl}
+              href={preview.href}
               target="_blank"
               rel="noreferrer"
               onClick={e => e.stopPropagation()}
               className={listPreviewStripClass}
-              title={isYouTube ? "Open on YouTube" : hasOgPreview ? "Open link" : "Open image"}
+              title={isYouTube ? "Open on YouTube" : preview.opensLink ? "Open link" : "Open image"}
             >
               <img
-                src={previewImageSrc}
+                src={preview.src}
                 alt=""
                 loading="lazy"
-                onError={() => onPreviewImageFailed(previewImageSrc)}
+                onError={() => onPreviewImageFailed(preview.src)}
                 className="h-full w-full object-cover object-center"
               />
               {isYouTube && (
@@ -391,16 +387,16 @@ export function ItemCard({
       )}
 
       {/* Compact-mode top thumbnail */}
-      {hasPreview && isCompact && (
+      {preview && isCompact && (
         <a
-          href={previewLinkUrl}
+          href={preview.href}
           target="_blank"
           rel="noreferrer"
           onClick={e => e.stopPropagation()}
           className={compactPreviewClass}
-          title={isYouTube ? "Open on YouTube" : hasOgPreview ? "Open link" : "Open image"}
+          title={isYouTube ? "Open on YouTube" : preview.opensLink ? "Open link" : "Open image"}
         >
-          <CardPreviewImage src={previewImageSrc || ""} alwaysCrop={isYouTube} onError={() => onPreviewImageFailed(previewImageSrc)} />
+          <CardPreviewImage src={preview.src} alwaysCrop={isYouTube} onError={() => onPreviewImageFailed(preview.src)} />
           {isYouTube && (
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="w-8 h-8 rounded-full bg-red-600 flex items-center justify-center shadow-lg group-hover:scale-110 transition">
@@ -412,16 +408,16 @@ export function ItemCard({
       )}
 
       {/* Thumbnail preview for links */}
-      {hasPreview && !isCompact && !isList && (
+      {preview && !isCompact && !isList && (
         <a
-          href={previewLinkUrl}
+          href={preview.href}
           target="_blank"
           rel="noreferrer"
           onClick={e => e.stopPropagation()}
           className={previewClass}
-          title={isYouTube ? "Open on YouTube" : hasOgPreview ? "Open link" : "Open image"}
+          title={isYouTube ? "Open on YouTube" : preview.opensLink ? "Open link" : "Open image"}
         >
-          <CardPreviewImage src={previewImageSrc || ""} alwaysCrop={isYouTube} onError={() => onPreviewImageFailed(previewImageSrc)} />
+          <CardPreviewImage src={preview.src} alwaysCrop={isYouTube} onError={() => onPreviewImageFailed(preview.src)} />
           {isYouTube && (
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="w-12 h-12 rounded-full bg-red-600 flex items-center justify-center shadow-lg group-hover:scale-110 transition">
@@ -429,7 +425,7 @@ export function ItemCard({
               </div>
             </div>
           )}
-          {hasOgPreview && item.siteName && (
+          {preview.isSiteImage && item.siteName && (
             <div className="absolute bottom-2 left-2 flex items-center gap-1.5 bg-black/70 rounded-md px-2 py-1 max-w-[calc(100%-1rem)]">
               {item.favicon && <img src={item.favicon} alt="" className="w-3.5 h-3.5 rounded-sm shrink-0" loading="lazy" />}
               <span className="text-[10px] text-gray-300 font-mono shrink-0">{item.siteName}</span>
@@ -446,7 +442,7 @@ export function ItemCard({
       {!isList && (
       <div className={expanded ? expandedBodyClass : compactBodyClass}>
         <div className={`flex ${isCompact ? "gap-2" : isList ? "gap-1.5 items-start" : "gap-3"}`}>
-          {!hasPreview && (
+          {!preview && (
             <div
               className={`${isCompact ? "w-6 h-6 text-xs" : isList ? "w-6 h-6 text-xs" : "w-8 h-8 text-base"} rounded-lg flex items-center justify-center shrink-0`}
               style={{ background: `${t.color}15`, border: `1px solid ${t.color}30` }}
@@ -484,7 +480,7 @@ export function ItemCard({
               {item.favourite && <span className="text-[10px]" style={{ color: "#F2C94C" }} title="Favourite">★</span>}
               {item.actionRequired && <span className="text-[10px]" style={{ color: "#EB5757" }} title="Needs action">⚡</span>}
               {reminder && <span className="text-[10px]" style={{ color: "#56CCF2" }} title={`Reminder: ${formatReminderDue(reminder.dueAt)}`}>⏰</span>}
-              {hasPreview && !isCompact && !isList && (
+              {preview && !isCompact && !isList && (
                 <div
                   className="w-5 h-5 rounded flex items-center justify-center text-[10px] shrink-0"
                   style={{ background: `${t.color}15`, border: `1px solid ${t.color}30` }}
